@@ -50,13 +50,25 @@ public struct CollectionTabView: View {
             }
 
             // 2. Main Split Content: Spreadsheet Table + Document Editor
-            HSplitView {
-                SpreadsheetTableView(tab: tab, workspace: workspace)
-                    .frame(minWidth: 180, maxWidth: .infinity, maxHeight: .infinity)
+            GeometryReader { geo in
+                HSplitView {
+                    SpreadsheetTableView(tab: tab, workspace: workspace)
+                        .frame(
+                            minWidth: 180,
+                            idealWidth: tab.isInspectorVisible ? max(220, geo.size.width * 0.35) : geo.size.width,
+                            maxWidth: .infinity,
+                            maxHeight: .infinity
+                        )
 
-                if tab.isInspectorVisible {
-                    DocumentInspectorPane(tab: tab, workspace: workspace)
-                        .frame(minWidth: 320, idealWidth: 860, maxWidth: .infinity, maxHeight: .infinity)
+                    if tab.isInspectorVisible {
+                        DocumentInspectorPane(tab: tab, workspace: workspace)
+                            .frame(
+                                minWidth: 460,
+                                idealWidth: max(640, geo.size.width * 0.65),
+                                maxWidth: .infinity,
+                                maxHeight: .infinity
+                            )
+                    }
                 }
             }
 
