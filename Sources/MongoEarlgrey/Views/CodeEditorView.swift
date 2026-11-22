@@ -116,6 +116,10 @@ public struct MongoCodeEditor: NSViewRepresentable {
         context.coordinator.applyHighlighting(to: textView, in: nil)
         context.coordinator.applySearchHighlighting(to: textView)
 
+        if focusEditorTrigger > 0 {
+            requestFocus(on: textView, retryIfWindowMissing: true)
+        }
+
         scrollView.documentView = textView
         return scrollView
     }
@@ -145,6 +149,7 @@ public struct MongoCodeEditor: NSViewRepresentable {
             context.coordinator.invalidateSearchCache()
             let selectedRanges = textView.selectedRanges
             textView.string = text
+            textView.undoManager?.removeAllActions()
             context.coordinator.lastTextLength = (text as NSString).length
             context.coordinator.applyHighlighting(to: textView, in: nil)
             context.coordinator.applySearchHighlighting(to: textView)
@@ -180,9 +185,20 @@ public struct MongoCodeEditor: NSViewRepresentable {
 
         if focusEditorTrigger != context.coordinator.lastFocusEditorTrigger {
             context.coordinator.lastFocusEditorTrigger = focusEditorTrigger
-            DispatchQueue.main.async { [weak textView] in
-                guard let textView = textView else { return }
-                textView.window?.makeFirstResponder(textView)
+            requestFocus(on: textView, retryIfWindowMissing: true)
+        }
+    }
+
+    private func requestFocus(on textView: NSTextView, retryIfWindowMissing: Bool) {
+        DispatchQueue.main.async { [weak textView] in
+            guard let textView = textView else { return }
+            if let win = textView.window {
+                win.makeFirstResponder(textView)
+            } else if retryIfWindowMissing {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak textView] in
+                    guard let textView = textView, let win = textView.window else { return }
+                    win.makeFirstResponder(textView)
+                }
             }
         }
     }
@@ -487,8 +503,11 @@ final class CommandAwareTextView: NSTextView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.firstResponder === self else {
+            return super.performKeyEquivalent(with: event)
+        }
         if event.type == .keyDown {
-            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             if let chars = event.charactersIgnoringModifiers?.lowercased() {
                 if flags == [.command, .shift] {
                     switch chars {
@@ -548,7 +567,7 @@ final class CommandAwareTextView: NSTextView {
     override func keyDown(with event: NSEvent) {
         let isReturn = (event.keyCode == 36 || event.keyCode == 76)
         let isTab = (event.keyCode == 48)
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
 
         // Cmd+Return always triggers commit/run
         if isReturn && flags.contains(.command) {
@@ -562,10 +581,14 @@ final class CommandAwareTextView: NSTextView {
             return
         }
 
-        // In multi-line document editor, Tab inserts 2 soft spaces and Return preserves indentation
+        // In multi-line document editor, Tab inserts 2 soft spaces, Shift+Tab outdents, Return preserves indentation
         if !isSingleLineQueryBar && flags.isSubset(of: [.shift]) {
-            if isTab && !flags.contains(.shift) {
-                insertText("  ", replacementRange: selectedRange())
+            if isTab {
+                if flags.contains(.shift) {
+                    outdentCurrentLine()
+                } else {
+                    insertText("  ", replacementRange: selectedRange())
+                }
                 return
             }
             if isReturn {
@@ -575,6 +598,29 @@ final class CommandAwareTextView: NSTextView {
         }
 
         super.keyDown(with: event)
+    }
+
+    private func outdentCurrentLine() {
+        let nsStr = string as NSString
+        let sel = selectedRange()
+        let lineRange = nsStr.lineRange(for: NSRange(location: min(sel.location, nsStr.length), length: 0))
+        let lineText = nsStr.substring(with: lineRange)
+
+        var removeCount = 0
+        if lineText.hasPrefix("  ") {
+            removeCount = 2
+        } else if lineText.hasPrefix("\t") || lineText.hasPrefix(" ") {
+            removeCount = 1
+        }
+        guard removeCount > 0 else { return }
+
+        let targetRange = NSRange(location: lineRange.location, length: removeCount)
+        if shouldChangeText(in: targetRange, replacementString: "") {
+            textStorage?.replaceCharacters(in: targetRange, with: "")
+            didChangeText()
+            let newLoc = max(lineRange.location, sel.location - removeCount)
+            setSelectedRange(NSRange(location: newLoc, length: 0))
+        }
     }
 
     private func insertNewlineWithAutoIndent() {

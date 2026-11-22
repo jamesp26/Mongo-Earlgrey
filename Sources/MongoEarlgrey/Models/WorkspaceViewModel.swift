@@ -63,6 +63,7 @@ public final class CollectionTabState: Identifiable, ObservableObject {
     @Published public var lastSaveConfirmationText: String?
     @Published public var isCreatingNewDocument: Bool = false
     @Published public var editorFocusTrigger: Int = 0
+    @Published public var documentBackups: [DocumentBackupEntry] = []
 
     // Document Editor In-File Search
     @Published public var isEditorFindVisible: Bool = false
@@ -217,7 +218,7 @@ public final class CollectionTabState: Identifiable, ObservableObject {
         return documents[idx]
     }
 
-    public func selectRow(_ index: Int?, openEditor: Bool = false) {
+    public func selectRow(_ index: Int?, openEditor: Bool = false, focusEditor: Bool = false) {
         selectedRowIndex = index
         editorError = nil
         saveSuccessBanner = nil
@@ -229,16 +230,37 @@ public final class CollectionTabState: Identifiable, ObservableObject {
             }
             if isInspectorVisible {
                 setExternalEditorText(BSONShellFormatter.format(documents[idx]))
+                refreshDocumentBackups()
+                if focusEditor {
+                    editorFocusTrigger &+= 1
+                }
             }
         } else {
+            documentBackups = []
             setExternalEditorText("")
         }
+    }
+
+    public func refreshDocumentBackups() {
+        guard !isCreatingNewDocument,
+              let doc = selectedDocument,
+              let docId = doc["_id"] else {
+            documentBackups = []
+            return
+        }
+        documentBackups = DocumentBackupStore.shared.listBackups(
+            connectionId: connectionId,
+            database: database,
+            collection: collection,
+            documentId: docId
+        )
     }
 
     public func startNewDocument() {
         selectedRowIndex = nil
         isCreatingNewDocument = true
         isInspectorVisible = true
+        documentBackups = []
         editorError = nil
         saveSuccessBanner = nil
         let newDoc: BSONDocument = [
@@ -246,6 +268,7 @@ public final class CollectionTabState: Identifiable, ObservableObject {
             "createdAt": .dateTime(Date())
         ]
         setExternalEditorText(BSONShellFormatter.format(newDoc), markDirty: true)
+        editorFocusTrigger &+= 1
     }
 
     public func toggleRowExpansion(_ rowIndex: Int) {
@@ -521,6 +544,32 @@ public final class WorkspaceViewModel: ObservableObject {
                 connectionTestStatus = .failure(error.localizedDescription)
             }
         }
+    }
+
+    public func reauthorizeKeychainForDraft() {
+        let effectiveSecret = !draftConnection.password.isEmpty
+            ? draftConnection.password
+            : (ConnectionConfig.extractPasswordFromURI(draftConnection.uriString) ?? "")
+
+        let result = KeychainStore.reauthorizeAndReload(
+            for: draftConnection.id,
+            currentPassword: effectiveSecret
+        )
+
+        if let pw = result.password, !pw.isEmpty {
+            draftConnection.password = pw
+            draftConnection.uriString = ConnectionConfig.injectPasswordIntoURI(draftConnection.uriString, password: pw)
+            draftConnection.hasStoredKeychainPassword = result.isSuccess
+            if let idx = savedConnections.firstIndex(where: { $0.id == draftConnection.id }) {
+                savedConnections[idx].password = pw
+                savedConnections[idx].uriString = draftConnection.uriString
+                savedConnections[idx].hasStoredKeychainPassword = result.isSuccess
+            }
+        } else if effectiveSecret.isEmpty {
+            draftConnection.hasStoredKeychainPassword = false
+        }
+
+        connectionTestStatus = result.isSuccess ? .success(result.message) : .failure(result.message)
     }
 
     public var activeTab: CollectionTabState? {
@@ -856,6 +905,7 @@ public final class WorkspaceViewModel: ObservableObject {
                 )
 
                 // Update in-place immediately for snappy UX
+                var didCreateBackup = false
                 if let idx = tab.selectedRowIndex, idx < tab.documents.count {
                     var updated = parsedDoc
                     if updated["_id"] == nil {
@@ -863,14 +913,25 @@ public final class WorkspaceViewModel: ObservableObject {
                         elems.append(contentsOf: updated.elements)
                         updated = BSONDocument(elements: elems)
                     }
+                    if updated != selectedDoc {
+                        let entry = DocumentBackupStore.shared.saveBackup(
+                            document: selectedDoc,
+                            documentId: originalId,
+                            connectionId: tab.connectionId,
+                            database: tab.database,
+                            collection: tab.collection
+                        )
+                        didCreateBackup = (entry != nil)
+                    }
                     tab.documents[idx] = updated
                     tab.setExternalEditorText(BSONShellFormatter.format(updated))
                 }
+                tab.refreshDocumentBackups()
                 tab.hasUnsavedEditorChanges = false
                 tab.isSavingDocument = false
                 tab.isEditorFindVisible = false
                 tab.isInspectorVisible = false
-                let msg = "Document saved ✓"
+                let msg = didCreateBackup ? "Document saved (backup kept) ✓" : "Document saved ✓"
                 tab.lastSaveConfirmationText = msg
                 scheduleClearConfirmation(msg, in: tab)
             }

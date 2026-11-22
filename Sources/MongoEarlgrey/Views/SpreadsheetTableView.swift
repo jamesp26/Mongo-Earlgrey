@@ -93,7 +93,7 @@ public struct SpreadsheetTableView: View {
                     onEditFullDocument: {
                         guard canSwitchSelectedRow(to: item.rowIndex) else { return }
                         uiState.inspectedCellPopover = nil
-                        tab.selectRow(item.rowIndex, openEditor: true)
+                        tab.selectRow(item.rowIndex, openEditor: true, focusEditor: true)
                     }
                 )
             }
@@ -368,7 +368,7 @@ public struct SpreadsheetTableView: View {
         .simultaneousGesture(
             TapGesture(count: 2).onEnded {
                 guard canSwitchSelectedRow(to: rowIndex) else { return }
-                tab.selectRow(rowIndex, openEditor: true)
+                tab.selectRow(rowIndex, openEditor: true, focusEditor: true)
             }
         )
         .simultaneousGesture(
@@ -635,7 +635,7 @@ public struct SpreadsheetTableView: View {
         .contextMenu {
             Button {
                 guard canSwitchSelectedRow(to: rowIndex) else { return }
-                tab.selectRow(rowIndex, openEditor: true)
+                tab.selectRow(rowIndex, openEditor: true, focusEditor: true)
             } label: {
                 Label("View / Edit Document…", systemImage: "square.and.pencil")
             }
@@ -717,7 +717,7 @@ public struct SpreadsheetTableView: View {
 
                 Button {
                     guard canSwitchSelectedRow(to: rowIndex) else { return }
-                    tab.selectRow(rowIndex, openEditor: true)
+                    tab.selectRow(rowIndex, openEditor: true, focusEditor: true)
                 } label: {
                     Label("Edit Document", systemImage: "square.and.pencil")
                         .font(.system(size: 11, weight: .semibold))

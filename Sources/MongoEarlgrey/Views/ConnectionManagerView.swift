@@ -505,6 +505,17 @@ public struct ConnectionManagerView: View {
                     .buttonStyle(.bordered)
                     .disabled(workspace.isConnecting)
 
+                    if !workspace.draftConnection.isDemoMode {
+                        Button {
+                            workspace.reauthorizeKeychainForDraft()
+                        } label: {
+                            Label("Re-auth Keychain", systemImage: "key.fill")
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(workspace.isConnecting || workspace.connectionTestStatus == .testing)
+                        .help("Re-authorize macOS Keychain access or reset a previous Keychain denial")
+                    }
+
                     Spacer()
 
                     Button("Cancel") {

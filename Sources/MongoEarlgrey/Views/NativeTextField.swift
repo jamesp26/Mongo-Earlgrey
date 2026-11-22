@@ -157,10 +157,17 @@ final class ShortcutAwareTextField: NSTextField {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard let editor = currentEditor(), window?.firstResponder === editor else {
+            return super.performKeyEquivalent(with: event)
+        }
         if event.type == .keyDown {
-            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             if let chars = event.charactersIgnoringModifiers?.lowercased() {
                 if flags == [.command, .shift], chars == "z" {
+                    if let um = editor.undoManager, um.canRedo {
+                        um.redo()
+                        return true
+                    }
                     if NSApp.sendAction(Selector(("redo:")), to: nil, from: self) { return true }
                 }
                 if flags == .command {
@@ -174,6 +181,10 @@ final class ShortcutAwareTextField: NSTextField {
                     case "a":
                         if NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: self) { return true }
                     case "z":
+                        if let um = editor.undoManager, um.canUndo {
+                            um.undo()
+                            return true
+                        }
                         if NSApp.sendAction(Selector(("undo:")), to: nil, from: self) { return true }
                     default:
                         break
@@ -195,8 +206,11 @@ final class ShortcutAwareSecureTextField: NSSecureTextField {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard let editor = currentEditor(), window?.firstResponder === editor else {
+            return super.performKeyEquivalent(with: event)
+        }
         if event.type == .keyDown {
-            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             if flags == .command, let chars = event.charactersIgnoringModifiers?.lowercased() {
                 switch chars {
                 case "v":

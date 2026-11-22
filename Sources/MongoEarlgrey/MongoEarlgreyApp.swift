@@ -61,6 +61,50 @@ public struct MongoEarlgreyApp: App {
                 .keyboardShortcut("w", modifiers: [.command])
             }
 
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo") {
+                    if let textView = NSApp.keyWindow?.firstResponder as? NSTextView,
+                       let um = textView.undoManager, um.canUndo {
+                        um.undo()
+                    } else {
+                        NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+                    }
+                }
+                .keyboardShortcut("z", modifiers: [.command])
+
+                Button("Redo") {
+                    if let textView = NSApp.keyWindow?.firstResponder as? NSTextView,
+                       let um = textView.undoManager, um.canRedo {
+                        um.redo()
+                    } else {
+                        NSApp.sendAction(Selector(("redo:")), to: nil, from: nil)
+                    }
+                }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+            }
+
+            CommandGroup(replacing: .pasteboard) {
+                Button("Cut") {
+                    NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil)
+                }
+                .keyboardShortcut("x", modifiers: [.command])
+
+                Button("Copy") {
+                    NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
+                }
+                .keyboardShortcut("c", modifiers: [.command])
+
+                Button("Paste") {
+                    NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
+                }
+                .keyboardShortcut("v", modifiers: [.command])
+
+                Button("Select All") {
+                    NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
+                }
+                .keyboardShortcut("a", modifiers: [.command])
+            }
+
             CommandGroup(after: .textEditing) {
                 Divider()
 

@@ -148,11 +148,12 @@ public struct CollectionTabView: View {
                     } else {
                         withAnimation(.easeInOut(duration: 0.15)) {
                             if let idx = tab.selectedRowIndex {
-                                tab.selectRow(idx, openEditor: true)
+                                tab.selectRow(idx, openEditor: true, focusEditor: true)
                             } else if !tab.documents.isEmpty {
-                                tab.selectRow(0, openEditor: true)
+                                tab.selectRow(0, openEditor: true, focusEditor: true)
                             } else {
                                 tab.isInspectorVisible = true
+                                tab.editorFocusTrigger &+= 1
                             }
                         }
                     }
@@ -474,6 +475,54 @@ public struct DocumentInspectorPane: View {
 
                 Spacer()
 
+                if !tab.isCreatingNewDocument, tab.selectedDocument != nil {
+                    Menu {
+                        if tab.documentBackups.isEmpty {
+                            Text("No previous versions yet")
+                            Text("Backups save automatically when you edit & save.")
+                        } else {
+                            Section("Previous Versions (Last \(tab.documentBackups.count) of 10)") {
+                                ForEach(Array(tab.documentBackups.enumerated()), id: \.element.id) { index, entry in
+                                    Button {
+                                        downloadBackup(entry)
+                                    } label: {
+                                        Label(
+                                            "v-\(index + 1) • \(entry.formattedTimestamp) (\(entry.formattedSize))",
+                                            systemImage: "arrow.down.doc"
+                                        )
+                                    }
+                                }
+                            }
+
+                            if let docId = tab.selectedDocument?["_id"] {
+                                Divider()
+                                Button {
+                                    let dir = DocumentBackupStore.shared.backupDirectory(
+                                        connectionId: tab.connectionId,
+                                        database: tab.database,
+                                        collection: tab.collection,
+                                        documentId: docId
+                                    )
+                                    NSWorkspace.shared.open(dir)
+                                } label: {
+                                    Label("Reveal Backups in Finder", systemImage: "folder")
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.system(size: 11))
+                            Text(tab.documentBackups.isEmpty ? "Backups" : "Backups (\(tab.documentBackups.count))")
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                    }
+                    .menuStyle(.borderedButton)
+                    .controlSize(.small)
+                    .fixedSize()
+                    .help("Download previous backed-up versions of this document")
+                }
+
                 Button {
                     formatCurrentEditorJSON()
                 } label: {
@@ -785,6 +834,29 @@ public struct DocumentInspectorPane: View {
             tab.editorError = nil
         } catch {
             tab.editorError = error.localizedDescription
+        }
+    }
+
+    private func downloadBackup(_ entry: DocumentBackupEntry) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = entry.suggestedDownloadFilename(collection: tab.collection)
+        panel.canCreateDirectories = true
+
+        guard panel.runModal() == .OK, let destURL = panel.url else { return }
+        do {
+            let data = try Data(contentsOf: entry.fileURL)
+            try data.write(to: destURL, options: .atomic)
+            let msg = "Downloaded backup ✓"
+            tab.lastSaveConfirmationText = msg
+            Task {
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                if tab.lastSaveConfirmationText == msg {
+                    tab.lastSaveConfirmationText = nil
+                }
+            }
+        } catch {
+            tab.editorError = "Failed to download backup: \(error.localizedDescription)"
         }
     }
 

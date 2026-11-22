@@ -34,6 +34,7 @@ swiftc \
   Sources/MongoEarlgrey/Driver/MongoClient.swift \
   Sources/MongoEarlgrey/Models/KeychainStore.swift \
   Sources/MongoEarlgrey/Models/ConnectionConfig.swift \
+  Sources/MongoEarlgrey/Models/DocumentBackupStore.swift \
   Sources/MongoEarlgrey/Models/WorkspaceViewModel.swift \
   Sources/MongoEarlgrey/Views/Theme.swift \
   Sources/MongoEarlgrey/Views/NativeTextField.swift \
