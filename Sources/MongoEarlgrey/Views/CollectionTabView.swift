@@ -54,8 +54,8 @@ public struct CollectionTabView: View {
                 HSplitView {
                     SpreadsheetTableView(tab: tab, workspace: workspace)
                         .frame(
-                            minWidth: 180,
-                            idealWidth: tab.isInspectorVisible ? max(220, geo.size.width * 0.35) : geo.size.width,
+                            minWidth: 160,
+                            idealWidth: tab.isInspectorVisible ? max(180, geo.size.width * 0.22) : geo.size.width,
                             maxWidth: .infinity,
                             maxHeight: .infinity
                         )
@@ -63,8 +63,8 @@ public struct CollectionTabView: View {
                     if tab.isInspectorVisible {
                         DocumentInspectorPane(tab: tab, workspace: workspace)
                             .frame(
-                                minWidth: 460,
-                                idealWidth: max(640, geo.size.width * 0.65),
+                                minWidth: max(460, geo.size.width * 0.75),
+                                idealWidth: max(760, geo.size.width * 0.78),
                                 maxWidth: .infinity,
                                 maxHeight: .infinity
                             )
