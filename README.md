@@ -77,6 +77,7 @@ cp -R MongoEarlgrey.app /Applications/
 | `⌘G` / `⇧⌘G` | Find Bar Open | Find Next / Find Previous Match |
 | `Return` / `Shift+Return` | Find Input | Jump to Next / Previous Match |
 | `Esc` | Find Input | Close Find Bar & Return Focus to Editor |
+| `⌘U` | Document Editor | Generate & insert a new UUID at cursor (or overwrite existing UUID under cursor) |
 | `⌘S` | Document Editor | Save Document (and close editor on success) |
 | `⌘W` | Window | Close Active Tab (or Window if no tabs open) |
 

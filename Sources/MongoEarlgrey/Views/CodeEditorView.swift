@@ -463,6 +463,10 @@ public struct MongoCodeEditor: NSViewRepresentable {
 }
 
 final class CommandAwareTextView: NSTextView {
+    private static let uuidRegex = try! NSRegularExpression(
+        pattern: #"(?<![0-9a-fA-F])[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9a-fA-F])"#
+    )
+
     var isSingleLineQueryBar: Bool = false
     var isDocumentEditor: Bool = false
     var onExecuteShortcut: (() -> Void)?
@@ -553,6 +557,11 @@ final class CommandAwareTextView: NSTextView {
                     case "s":
                         if isDocumentEditor, onExecuteShortcut != nil {
                             onExecuteShortcut?()
+                            return true
+                        }
+                    case "u":
+                        if isDocumentEditor {
+                            insertOrReplaceUUIDAtCursor()
                             return true
                         }
                     default:
@@ -647,5 +656,69 @@ final class CommandAwareTextView: NSTextView {
         }
 
         insertText("\n" + leadingSpaces, replacementRange: sel)
+    }
+
+    func insertOrReplaceUUIDAtCursor() {
+        let nsStr = string as NSString
+        let sel = selectedRange()
+        let (targetRange, existingUUID) = Self.uuidReplacementTarget(in: nsStr, selection: sel)
+        let useUppercase = existingUUID.map(Self.isUppercaseUUID) ?? false
+        let newUUID = useUppercase ? UUID().uuidString.uppercased() : UUID().uuidString.lowercased()
+
+        guard shouldChangeText(in: targetRange, replacementString: newUUID) else { return }
+        textStorage?.replaceCharacters(in: targetRange, with: newUUID)
+        let insertedRange = NSRange(location: targetRange.location, length: (newUUID as NSString).length)
+        setSelectedRange(NSRange(location: NSMaxRange(insertedRange), length: 0))
+        didChangeText()
+        scrollRangeToVisible(insertedRange)
+        showFindIndicator(for: insertedRange)
+    }
+
+    private static func uuidReplacementTarget(in nsStr: NSString, selection sel: NSRange) -> (NSRange, String?) {
+        let len = nsStr.length
+        guard sel.location != NSNotFound, sel.location <= len else {
+            return (NSRange(location: len, length: 0), nil)
+        }
+        let clampedEnd = min(len, NSMaxRange(sel))
+        let clampedSel = NSRange(location: sel.location, length: clampedEnd - sel.location)
+
+        if clampedSel.length <= 38 {
+            let scanStart = max(0, clampedSel.location - 37)
+            let scanEnd = min(len, NSMaxRange(clampedSel) + 37)
+            let scanRange = NSRange(location: scanStart, length: scanEnd - scanStart)
+
+            for match in uuidRegex.matches(in: nsStr as String, options: [], range: scanRange) {
+                let matchRange = match.range
+                // 1. Caret or selection lies completely within an existing UUID (including edges)
+                if clampedSel.location >= matchRange.location && NSMaxRange(clampedSel) <= NSMaxRange(matchRange) {
+                    return (matchRange, nsStr.substring(with: matchRange))
+                }
+                // 2. Selection covers a quoted UUID ("..." or '...'); preserve the surrounding quotes
+                if clampedSel.length == 38 &&
+                    matchRange.location == clampedSel.location + 1 &&
+                    NSMaxRange(matchRange) == NSMaxRange(clampedSel) - 1 {
+                    let firstChar = nsStr.character(at: clampedSel.location)
+                    let lastChar = nsStr.character(at: NSMaxRange(clampedSel) - 1)
+                    if (firstChar == 0x22 && lastChar == 0x22) || (firstChar == 0x27 && lastChar == 0x27) {
+                        return (matchRange, nsStr.substring(with: matchRange))
+                    }
+                }
+            }
+        }
+
+        return (clampedSel, nil)
+    }
+
+    private static func isUppercaseUUID(_ uuid: String) -> Bool {
+        var hasUppercaseHex = false
+        for scalar in uuid.unicodeScalars {
+            if scalar.value >= 0x61 && scalar.value <= 0x66 {
+                return false
+            }
+            if scalar.value >= 0x41 && scalar.value <= 0x46 {
+                hasUppercaseHex = true
+            }
+        }
+        return hasUppercaseHex
     }
 }

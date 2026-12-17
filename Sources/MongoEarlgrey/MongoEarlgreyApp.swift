@@ -105,6 +105,8 @@ public struct MongoEarlgreyApp: App {
                 .keyboardShortcut("a", modifiers: [.command])
             }
 
+            CommandGroup(replacing: .textFormatting) {}
+
             CommandGroup(after: .textEditing) {
                 Divider()
 
@@ -125,6 +127,17 @@ public struct MongoEarlgreyApp: App {
                 }
                 .keyboardShortcut("g", modifiers: [.command, .shift])
                 .disabled(workspace.activeTab == nil)
+
+                Divider()
+
+                Button("Insert / Replace UUID") {
+                    if let textView = NSApp.keyWindow?.firstResponder as? CommandAwareTextView,
+                       textView.isDocumentEditor {
+                        textView.insertOrReplaceUUIDAtCursor()
+                    }
+                }
+                .keyboardShortcut("u", modifiers: [.command])
+                .disabled(workspace.activeTab?.isInspectorVisible != true)
             }
 
             CommandMenu("Connection") {
