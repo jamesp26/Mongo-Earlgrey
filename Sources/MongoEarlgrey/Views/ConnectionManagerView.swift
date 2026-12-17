@@ -80,6 +80,25 @@ public struct ConnectionManagerView: View {
                     Spacer()
                 }
                 .padding(12)
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("APPEARANCE")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(.secondary)
+
+                    Picker("Appearance", selection: $workspace.appearanceMode) {
+                        ForEach(AppAppearanceMode.allCases) { mode in
+                            Text(mode.label).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
+                }
+                .padding(12)
+                .help("Follow macOS System appearance or override with Light or Dark mode")
             }
             .frame(width: 260)
             .background(Color(nsColor: .windowBackgroundColor))

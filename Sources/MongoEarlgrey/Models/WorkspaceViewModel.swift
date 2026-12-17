@@ -581,6 +581,12 @@ public final class WorkspaceViewModel: ObservableObject {
     @Published public var draftPortText: String = "27017"
     @Published public var connectionTestStatus: ConnectionTestStatus = .idle
     @Published public var showPasswordInManager: Bool = false
+    @Published public var appearanceMode: AppAppearanceMode = AppAppearanceMode.loadSaved() {
+        didSet {
+            UserDefaults.standard.set(appearanceMode.rawValue, forKey: AppAppearanceMode.storageKey)
+            NSApp?.appearance = appearanceMode.nsAppearance
+        }
+    }
 
     private var activeClient: MongoClient?
 

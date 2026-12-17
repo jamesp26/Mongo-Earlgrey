@@ -1,6 +1,48 @@
 import SwiftUI
 import AppKit
 
+public enum AppAppearanceMode: String, CaseIterable, Identifiable {
+    case system
+    case light
+    case dark
+
+    public static let storageKey = "earlgrey.appearanceMode"
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .system: return "System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+
+    public var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    public var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+
+    public static func loadSaved() -> AppAppearanceMode {
+        if let raw = UserDefaults.standard.string(forKey: storageKey),
+           let mode = AppAppearanceMode(rawValue: raw) {
+            return mode
+        }
+        return .system
+    }
+}
+
 public enum EarlgreyTheme {
     public static func connectionColor(_ name: String) -> Color {
         switch name.lowercased() {

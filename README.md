@@ -6,7 +6,7 @@ A fast, native macOS-only MongoDB client built with **SwiftUI**, **AppKit**, and
 
 ## Key Features
 
-- **Native macOS Experience**: Built natively for macOS 14+ (Sonoma and newer) on Apple Silicon and Intel, defaulting to Dark Mode with standard macOS keyboard shortcuts and menus.
+- **Native macOS Experience**: Built natively for macOS 14+ (Sonoma and newer) on Apple Silicon and Intel, automatically adapting to macOS System Light/Dark Mode (with an explicit System/Light/Dark override in Connection Manager) and standard macOS keyboard shortcuts and menus.
 - **Flexible Connections & Atlas Support**:
   - Starts on a clean **Quick Connect** welcome screen with saved connections, metadata pills (`TLS`, `Auth`, `Sample`), and last-used timestamps.
   - Supports both standard `mongodb://` and `mongodb+srv://` (MongoDB Atlas DNS SRV + TXT `authSource`) connection strings, IPv6 bracketed hosts, TLS/SSL (with optional self-signed certificate support), and `directConnection` mode for SSH tunnels.

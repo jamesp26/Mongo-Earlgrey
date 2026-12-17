@@ -4,7 +4,7 @@ import AppKit
 public final class EarlgreyAppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        NSApp.appearance = NSAppearance(named: .darkAqua)
+        NSApp.appearance = AppAppearanceMode.loadSaved().nsAppearance
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.async {
             for window in NSApp.windows {
@@ -28,7 +28,7 @@ public struct MongoEarlgreyApp: App {
     public var body: some Scene {
         WindowGroup("Mongo Earlgrey") {
             MainWindowView(workspace: workspace)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(workspace.appearanceMode.colorScheme)
                 .frame(minWidth: 980, idealWidth: 1280, minHeight: 640, idealHeight: 800)
                 .onAppear {
                     NSApp.setActivationPolicy(.regular)
