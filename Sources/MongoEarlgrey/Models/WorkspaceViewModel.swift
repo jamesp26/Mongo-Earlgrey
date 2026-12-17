@@ -26,8 +26,14 @@ public final class CollectionTabState: Identifiable, ObservableObject {
     @Published public var queryHistory: [String] = []
     @Published public var isQueryBarExpanded: Bool = false
     @Published public var documents: [BSONDocument] = [] {
-        didSet { rebuildTableColumns() }
+        didSet {
+            if !isSortingDocuments {
+                rebuildTableColumns()
+            }
+        }
     }
+    private var isSortingDocuments: Bool = false
+    private var cachedKeyOrderByParent: [String: [String]] = [:]
     @Published public var totalCount: Int?
     @Published public var executionTimeMs: Double = 0
     @Published public var statusText: String = "Ready"
@@ -290,6 +296,7 @@ public final class CollectionTabState: Identifiable, ObservableObject {
             sortAscending = true
         }
         let asc = sortAscending
+        isSortingDocuments = true
         documents.sort { a, b in
             let va = a.value(atPath: path) ?? .null
             let vb = b.value(atPath: path) ?? .null
@@ -302,6 +309,7 @@ public final class CollectionTabState: Identifiable, ObservableObject {
                 ? (sa.localizedStandardCompare(sb) == .orderedAscending)
                 : (sa.localizedStandardCompare(sb) == .orderedDescending)
         }
+        isSortingDocuments = false
 
         if let targetId = selectedDocId {
             selectedRowIndex = documents.firstIndex(where: { $0["_id"] == targetId })
@@ -350,28 +358,46 @@ public final class CollectionTabState: Identifiable, ObservableObject {
         columnWidths[path] = max(110, min(600, CGFloat(maxChars) * 7.8 + 32))
     }
 
+    public func resetColumnOrder() {
+        cachedKeyOrderByParent.removeAll()
+    }
+
     /// Recompute spreadsheet columns in document key order, expanding any nested object columns in `expandedColumnPaths`.
     private func rebuildTableColumns() {
-        var topLevelKeys: [String] = []
-        var seenTopLevel = Set<String>()
-
-        // Always put _id first if present
-        for doc in documents {
-            if doc["_id"] != nil && !seenTopLevel.contains("_id") {
-                seenTopLevel.insert("_id")
-                topLevelKeys.append("_id")
-                break
-            }
-        }
+        var discoveredKeys: [String] = []
+        var presentKeys = Set<String>()
 
         for doc in documents {
             for el in doc.elements {
-                if !seenTopLevel.contains(el.key) {
-                    seenTopLevel.insert(el.key)
-                    topLevelKeys.append(el.key)
+                if !presentKeys.contains(el.key) {
+                    presentKeys.insert(el.key)
+                    discoveredKeys.append(el.key)
                 }
             }
         }
+
+        // Preserve established top-level order across nested expands/collapses and in-place edits, with _id always first.
+        var topLevelKeys: [String] = []
+        var addedKeys = Set<String>()
+
+        if presentKeys.contains("_id") {
+            topLevelKeys.append("_id")
+            addedKeys.insert("_id")
+        }
+
+        for key in cachedKeyOrderByParent[""] ?? [] {
+            if presentKeys.contains(key) && !addedKeys.contains(key) {
+                topLevelKeys.append(key)
+                addedKeys.insert(key)
+            }
+        }
+
+        for key in discoveredKeys where !addedKeys.contains(key) {
+            topLevelKeys.append(key)
+            addedKeys.insert(key)
+        }
+
+        cachedKeyOrderByParent[""] = topLevelKeys
 
         var result: [TableColumnDescriptor] = []
         for key in topLevelKeys {
@@ -405,6 +431,22 @@ public final class CollectionTabState: Identifiable, ObservableObject {
             }
         }
 
+        var orderedSubKeys: [String] = []
+        if hasNonEmptySubdoc {
+            var addedSubKeys = Set<String>()
+            for key in cachedKeyOrderByParent[path] ?? [] {
+                if seenSubKeys.contains(key) && !addedSubKeys.contains(key) {
+                    orderedSubKeys.append(key)
+                    addedSubKeys.insert(key)
+                }
+            }
+            for key in subKeys where !addedSubKeys.contains(key) {
+                orderedSubKeys.append(key)
+                addedSubKeys.insert(key)
+            }
+            cachedKeyOrderByParent[path] = orderedSubKeys
+        }
+
         let isExpanded = expandedColumnPaths.contains(path)
         let parts = path.split(separator: ".").map(String.init)
         let leaf = parts.last ?? path
@@ -417,14 +459,14 @@ public final class CollectionTabState: Identifiable, ObservableObject {
                 parentPrefix: prefix,
                 dominantType: hasNonEmptySubdoc ? "Object" : detectedType,
                 isExpandableObject: hasNonEmptySubdoc,
-                subFieldCount: subKeys.count,
+                subFieldCount: orderedSubKeys.count,
                 isExpanded: isExpanded,
                 parentPath: parentPath
             )
         )
 
         if hasNonEmptySubdoc && isExpanded {
-            for subKey in subKeys {
+            for subKey in orderedSubKeys {
                 let childPath = "\(path).\(subKey)"
                 appendColumnDescriptors(forPath: childPath, parentPath: path, into: &result)
             }
@@ -839,6 +881,7 @@ public final class WorkspaceViewModel: ObservableObject {
             tab.recordQueryHistory(executedQuery)
 
             tab.sortColumnPath = nil
+            tab.resetColumnOrder()
             tab.documents = result.documents
             tab.resultRevision &+= 1
             tab.totalCount = result.totalCount
