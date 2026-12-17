@@ -310,10 +310,11 @@ public struct SpreadsheetTableView: View {
         fillerWidth: CGFloat
     ) -> some View {
         let isSelected = (tab.selectedRowIndex == rowIndex)
+        let hasCellSelection = isSelected && tab.selectedColumnPath != nil
 
         let rowBackground: Color = {
             if isSelected {
-                return Color.accentColor.opacity(0.16)
+                return hasCellSelection ? Color.accentColor.opacity(0.10) : Color.accentColor.opacity(0.16)
             }
             return rowIndex.isMultiple(of: 2)
                 ? Color(nsColor: .textBackgroundColor)
@@ -331,6 +332,20 @@ public struct SpreadsheetTableView: View {
             }
             .padding(.horizontal, 10)
             .frame(width: gutterWidth, height: rowHeight)
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                TapGesture(count: 2).onEnded {
+                    guard canSwitchSelectedRow(to: rowIndex) else { return }
+                    tab.selectRow(rowIndex, openEditor: true, focusEditor: true)
+                }
+            )
+            .simultaneousGesture(
+                TapGesture(count: 1).onEnded {
+                    guard canSwitchSelectedRow(to: rowIndex) else { return }
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                    tab.selectRow(rowIndex, openEditor: tab.isInspectorVisible)
+                }
+            )
             .overlay(alignment: .leading) {
                 if isSelected {
                     Rectangle()
@@ -356,6 +371,20 @@ public struct SpreadsheetTableView: View {
                 Rectangle()
                     .fill(Color.clear)
                     .frame(width: fillerWidth, height: rowHeight)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(
+                        TapGesture(count: 2).onEnded {
+                            guard canSwitchSelectedRow(to: rowIndex) else { return }
+                            tab.selectRow(rowIndex, openEditor: true, focusEditor: true)
+                        }
+                    )
+                    .simultaneousGesture(
+                        TapGesture(count: 1).onEnded {
+                            guard canSwitchSelectedRow(to: rowIndex) else { return }
+                            NSApp.keyWindow?.makeFirstResponder(nil)
+                            tab.selectRow(rowIndex, openEditor: tab.isInspectorVisible)
+                        }
+                    )
             }
         }
         .background(rowBackground)
@@ -364,19 +393,6 @@ public struct SpreadsheetTableView: View {
                 .fill(Color.primary.opacity(0.06))
                 .frame(height: 1)
         }
-        .contentShape(Rectangle())
-        .simultaneousGesture(
-            TapGesture(count: 2).onEnded {
-                guard canSwitchSelectedRow(to: rowIndex) else { return }
-                tab.selectRow(rowIndex, openEditor: true, focusEditor: true)
-            }
-        )
-        .simultaneousGesture(
-            TapGesture(count: 1).onEnded {
-                guard canSwitchSelectedRow(to: rowIndex) else { return }
-                tab.selectRow(rowIndex, openEditor: tab.isInspectorVisible)
-            }
-        )
     }
 
     private func canSwitchSelectedRow(to targetRowIndex: Int) -> Bool {
@@ -402,6 +418,18 @@ public struct SpreadsheetTableView: View {
             case .int32, .int64, .double, .decimal128: return true
             default: return false
             }
+        }()
+
+        let isCellSelected = (tab.selectedRowIndex == rowIndex && tab.selectedColumnPath == column.path)
+        let isCellCopied = (tab.copiedCellFlashKey == "\(rowIndex)|\(column.path)")
+        let cellBackground: Color = {
+            if isCellCopied {
+                return Color.green.opacity(0.24)
+            }
+            if isCellSelected {
+                return Color.accentColor.opacity(0.24)
+            }
+            return column.parentPath != nil ? Color.purple.opacity(0.02) : Color.clear
         }()
 
         HStack(spacing: 6) {
@@ -626,16 +654,37 @@ public struct SpreadsheetTableView: View {
         }
         .padding(.horizontal, 10)
         .frame(width: width, height: rowHeight)
-        .background(column.parentPath != nil ? Color.purple.opacity(0.02) : Color.clear)
+        .background(cellBackground)
         .overlay(alignment: .trailing) {
             Rectangle()
                 .fill(Color.primary.opacity(0.06))
                 .frame(width: 1)
         }
+        .overlay {
+            if isCellSelected || isCellCopied {
+                Rectangle()
+                    .strokeBorder(isCellCopied ? Color.green : Color.accentColor, lineWidth: 1.5)
+                    .padding(0.5)
+            }
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            TapGesture(count: 2).onEnded {
+                guard canSwitchSelectedRow(to: rowIndex) else { return }
+                tab.selectCell(rowIndex: rowIndex, columnPath: column.path, openEditor: true, focusEditor: true)
+            }
+        )
+        .simultaneousGesture(
+            TapGesture(count: 1).onEnded {
+                guard canSwitchSelectedRow(to: rowIndex) else { return }
+                NSApp.keyWindow?.makeFirstResponder(nil)
+                tab.selectCell(rowIndex: rowIndex, columnPath: column.path, openEditor: tab.isInspectorVisible, focusEditor: false)
+            }
+        )
         .contextMenu {
             Button {
                 guard canSwitchSelectedRow(to: rowIndex) else { return }
-                tab.selectRow(rowIndex, openEditor: true, focusEditor: true)
+                tab.selectCell(rowIndex: rowIndex, columnPath: column.path, openEditor: true, focusEditor: true)
             } label: {
                 Label("View / Edit Document…", systemImage: "square.and.pencil")
             }
@@ -674,8 +723,7 @@ public struct SpreadsheetTableView: View {
                 Divider()
 
                 Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(value.displayCellText, forType: .string)
+                    tab.copyCellValue(rowIndex: rowIndex, columnPath: column.path)
                 } label: {
                     Label("Copy Cell Value", systemImage: "doc.on.doc")
                 }

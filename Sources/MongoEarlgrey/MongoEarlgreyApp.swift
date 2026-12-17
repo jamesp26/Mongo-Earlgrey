@@ -90,7 +90,15 @@ public struct MongoEarlgreyApp: App {
                 .keyboardShortcut("x", modifiers: [.command])
 
                 Button("Copy") {
-                    NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
+                    if NSApp.keyWindow?.firstResponder is NSText {
+                        NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
+                    } else if !workspace.isConnectionManagerPresented,
+                              let tab = workspace.activeTab,
+                              tab.copySelectedCellValue() {
+                        return
+                    } else {
+                        NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
+                    }
                 }
                 .keyboardShortcut("c", modifiers: [.command])
 

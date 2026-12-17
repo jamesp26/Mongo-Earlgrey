@@ -57,6 +57,8 @@ public final class CollectionTabState: Identifiable, ObservableObject {
 
     // Selection & Document Editing
     @Published public var selectedRowIndex: Int?
+    @Published public var selectedColumnPath: String?
+    @Published public var copiedCellFlashKey: String?
     @Published public var isInspectorVisible: Bool = false
     public var editorText: String = ""
     @Published public var editorRevision: Int = 0
@@ -224,8 +226,14 @@ public final class CollectionTabState: Identifiable, ObservableObject {
         return documents[idx]
     }
 
+    public var selectedCellValue: BSONValue? {
+        guard let path = selectedColumnPath else { return nil }
+        return selectedDocument?.value(atPath: path)
+    }
+
     public func selectRow(_ index: Int?, openEditor: Bool = false, focusEditor: Bool = false) {
         selectedRowIndex = index
+        selectedColumnPath = nil
         editorError = nil
         saveSuccessBanner = nil
         isCreatingNewDocument = false
@@ -247,6 +255,67 @@ public final class CollectionTabState: Identifiable, ObservableObject {
         }
     }
 
+    public func selectCell(rowIndex: Int, columnPath: String?, openEditor: Bool = false, focusEditor: Bool = false) {
+        if selectedRowIndex == rowIndex && !isCreatingNewDocument {
+            selectedColumnPath = columnPath
+            editorError = nil
+            saveSuccessBanner = nil
+            if openEditor && !isInspectorVisible {
+                isInspectorVisible = true
+                if rowIndex >= 0 && rowIndex < documents.count {
+                    setExternalEditorText(BSONShellFormatter.format(documents[rowIndex]))
+                    refreshDocumentBackups()
+                }
+            }
+            if focusEditor && isInspectorVisible {
+                editorFocusTrigger &+= 1
+            }
+            return
+        }
+
+        selectRow(rowIndex, openEditor: openEditor, focusEditor: focusEditor)
+        selectedColumnPath = columnPath
+    }
+
+    @discardableResult
+    public func copySelectedCellValue() -> Bool {
+        guard let rowIndex = selectedRowIndex,
+              let columnPath = selectedColumnPath else {
+            return false
+        }
+        return copyCellValue(rowIndex: rowIndex, columnPath: columnPath)
+    }
+
+    @discardableResult
+    public func copyCellValue(rowIndex: Int, columnPath: String) -> Bool {
+        guard rowIndex >= 0, rowIndex < documents.count,
+              let value = documents[rowIndex].value(atPath: columnPath) else {
+            return false
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value.clipboardCopyText, forType: .string)
+
+        let flashKey = "\(rowIndex)|\(columnPath)"
+        copiedCellFlashKey = flashKey
+        Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if copiedCellFlashKey == flashKey {
+                copiedCellFlashKey = nil
+            }
+        }
+
+        let leafName = columnPath.split(separator: ".").last.map(String.init) ?? columnPath
+        let message = "Copied \(leafName) ✓"
+        lastSaveConfirmationText = message
+        Task {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if lastSaveConfirmationText == message {
+                lastSaveConfirmationText = nil
+            }
+        }
+        return true
+    }
+
     public func refreshDocumentBackups() {
         guard !isCreatingNewDocument,
               let doc = selectedDocument,
@@ -264,6 +333,7 @@ public final class CollectionTabState: Identifiable, ObservableObject {
 
     public func startNewDocument() {
         selectedRowIndex = nil
+        selectedColumnPath = nil
         isCreatingNewDocument = true
         isInspectorVisible = true
         documentBackups = []
@@ -404,6 +474,9 @@ public final class CollectionTabState: Identifiable, ObservableObject {
             appendColumnDescriptors(forPath: key, parentPath: nil, into: &result)
         }
         self.tableColumns = result
+        if let selCol = selectedColumnPath, !result.contains(where: { $0.path == selCol }) {
+            selectedColumnPath = nil
+        }
     }
 
     private func appendColumnDescriptors(

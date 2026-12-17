@@ -73,6 +73,7 @@ cp -R MongoEarlgrey.app /Applications/
 | `Return` / `⌘Return` | Query Bar | Run Query (`Shift+Return` inserts newline) |
 | `⇧⌘0` | Active Tab | Reset Query to Default `find({})` |
 | `⇧⌘N` | Active Tab | New Document |
+| `⌘C` | Results Grid | Copy highlighted cell value to clipboard |
 | `⌘F` | Document Editor | Open & Focus Find Bar |
 | `⌘G` / `⇧⌘G` | Find Bar Open | Find Next / Find Previous Match |
 | `Return` / `Shift+Return` | Find Input | Jump to Next / Previous Match |

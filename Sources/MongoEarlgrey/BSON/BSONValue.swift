@@ -260,6 +260,16 @@ public indirect enum BSONValue: Equatable, Hashable, Sendable {
         }
     }
 
+    /// Text placed on the pasteboard when copying an individual cell from the results grid.
+    public var clipboardCopyText: String {
+        switch self {
+        case .document, .array:
+            return BSONShellFormatter.format(self)
+        default:
+            return displayCellText
+        }
+    }
+
     private static let isoLock = NSLock()
     private static let isoFormatterWithFractional: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
@@ -632,6 +642,10 @@ public struct BSONCoder {
 public struct BSONShellFormatter {
     public static func format(_ document: BSONDocument, indent: Int = 2) -> String {
         formatValue(.document(document), indent: indent, currentLevel: 0)
+    }
+
+    public static func format(_ value: BSONValue, indent: Int = 2) -> String {
+        formatValue(value, indent: indent, currentLevel: 0)
     }
 
     private static func formatValue(_ value: BSONValue, indent: Int, currentLevel: Int) -> String {
