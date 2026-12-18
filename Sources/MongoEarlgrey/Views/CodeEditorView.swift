@@ -606,7 +606,153 @@ final class CommandAwareTextView: NSTextView {
             }
         }
 
+        // Smart auto-pairing for quotes & brackets (both Query Bar and Document Editor)
+        if !flags.contains(.command) && !flags.contains(.control) && !hasMarkedText() {
+            if event.keyCode == 51 && flags.isEmpty {
+                if handlePairBackspace() { return }
+            }
+            if let chars = event.characters, chars.count == 1, let ch = chars.first {
+                if handleAutoPairInput(ch) { return }
+            }
+        }
+
         super.keyDown(with: event)
+    }
+
+    private static let autoPairMap: [Character: Character] = [
+        "'": "'",
+        "\"": "\"",
+        "{": "}",
+        "[": "]",
+        "(": ")"
+    ]
+
+    private static let closingPairChars: Set<Character> = ["}", "]", ")"]
+
+    private func isEscaped(at location: Int, in nsStr: NSString) -> Bool {
+        var backslashCount = 0
+        var idx = location - 1
+        while idx >= 0 && nsStr.character(at: idx) == 0x5C {
+            backslashCount += 1
+            idx -= 1
+        }
+        return backslashCount % 2 == 1
+    }
+
+    private func isIdentifierChar(_ codeUnit: unichar) -> Bool {
+        (codeUnit >= 0x30 && codeUnit <= 0x39) || // 0-9
+        (codeUnit >= 0x41 && codeUnit <= 0x5A) || // A-Z
+        (codeUnit >= 0x61 && codeUnit <= 0x7A) || // a-z
+        codeUnit == 0x5F                          // _
+    }
+
+    private func allowsAutoCloseBefore(_ nextChar: unichar?) -> Bool {
+        guard let c = nextChar else { return true }
+        switch c {
+        case 0x20, 0x09, 0x0A, 0x0D, // whitespace/newline
+             0x2C, 0x7D, 0x5D, 0x29, 0x3A, 0x3B: // , } ] ) : ;
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func handlePairBackspace() -> Bool {
+        let nsStr = string as NSString
+        let sel = selectedRange()
+        guard sel.length == 0,
+              sel.location != NSNotFound,
+              sel.location > 0,
+              sel.location < nsStr.length,
+              !isEscaped(at: sel.location - 1, in: nsStr) else {
+            return false
+        }
+
+        let prevCode = nsStr.character(at: sel.location - 1)
+        let nextCode = nsStr.character(at: sel.location)
+        guard let prevScalar = UnicodeScalar(prevCode),
+              let nextScalar = UnicodeScalar(nextCode) else {
+            return false
+        }
+        let prevChar = Character(prevScalar)
+        let nextChar = Character(nextScalar)
+        guard Self.autoPairMap[prevChar] == nextChar else {
+            return false
+        }
+
+        let deleteRange = NSRange(location: sel.location - 1, length: 2)
+        guard shouldChangeText(in: deleteRange, replacementString: "") else { return false }
+        textStorage?.replaceCharacters(in: deleteRange, with: "")
+        setSelectedRange(NSRange(location: sel.location - 1, length: 0))
+        didChangeText()
+        return true
+    }
+
+    private func handleAutoPairInput(_ ch: Character) -> Bool {
+        let nsStr = string as NSString
+        let sel = selectedRange()
+        guard sel.location != NSNotFound, sel.location <= nsStr.length else { return false }
+
+        // 1. Wrap selection when typing an opening quote/bracket
+        if sel.length > 0 {
+            guard let closeChar = Self.autoPairMap[ch], NSMaxRange(sel) <= nsStr.length else {
+                return false
+            }
+            let selectedText = nsStr.substring(with: sel)
+            let wrapped = "\(ch)\(selectedText)\(closeChar)"
+            guard shouldChangeText(in: sel, replacementString: wrapped) else { return false }
+            textStorage?.replaceCharacters(in: sel, with: wrapped)
+            setSelectedRange(NSRange(location: sel.location + 1, length: sel.length))
+            didChangeText()
+            return true
+        }
+
+        // 2. Empty selection
+        if isEscaped(at: sel.location, in: nsStr) {
+            return false
+        }
+
+        let nextChar: unichar? = sel.location < nsStr.length ? nsStr.character(at: sel.location) : nil
+
+        // Quotes (' or ")
+        if ch == "'" || ch == "\"" {
+            if let next = nextChar, let chCode = ch.utf16.first, next == chCode {
+                setSelectedRange(NSRange(location: sel.location + 1, length: 0))
+                return true
+            }
+            if sel.location > 0 {
+                let prevCode = nsStr.character(at: sel.location - 1)
+                if isIdentifierChar(prevCode) || prevCode == ch.utf16.first {
+                    return false
+                }
+            }
+            guard allowsAutoCloseBefore(nextChar) else { return false }
+            let pair = "\(ch)\(ch)"
+            guard shouldChangeText(in: sel, replacementString: pair) else { return false }
+            textStorage?.replaceCharacters(in: sel, with: pair)
+            setSelectedRange(NSRange(location: sel.location + 1, length: 0))
+            didChangeText()
+            return true
+        }
+
+        // Opening brackets ({, [, ()
+        if let closeChar = Self.autoPairMap[ch] {
+            guard allowsAutoCloseBefore(nextChar) else { return false }
+            let pair = "\(ch)\(closeChar)"
+            guard shouldChangeText(in: sel, replacementString: pair) else { return false }
+            textStorage?.replaceCharacters(in: sel, with: pair)
+            setSelectedRange(NSRange(location: sel.location + 1, length: 0))
+            didChangeText()
+            return true
+        }
+
+        // Closing brackets (}, ], )) overtype
+        if Self.closingPairChars.contains(ch), let next = nextChar, let chCode = ch.utf16.first, next == chCode {
+            setSelectedRange(NSRange(location: sel.location + 1, length: 0))
+            return true
+        }
+
+        return false
     }
 
     private func outdentCurrentLine() {

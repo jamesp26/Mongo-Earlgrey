@@ -302,6 +302,16 @@ public struct CollectionTabView: View {
             return tab.documents.count < tab.pageLimit
         }()
 
+        let limit = max(1, tab.pageLimit)
+        let lastPageSkip: Int? = {
+            guard let total = tab.totalCount, total > 0 else { return nil }
+            return ((total - 1) / limit) * limit
+        }()
+        let isLastDisabled: Bool = {
+            guard let target = lastPageSkip else { return true }
+            return isNextDisabled || tab.pageSkip >= target
+        }()
+
         return HStack(spacing: 14) {
             HStack(spacing: 6) {
                 Circle()
@@ -366,6 +376,18 @@ public struct CollectionTabView: View {
                 }
 
                 Button {
+                    tab.pageSkip = 0
+                    Task { await workspace.runQuery(for: tab) }
+                } label: {
+                    Image(systemName: "chevron.left.to.line")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(tab.pageSkip == 0 || tab.isLoading)
+                .help("First page")
+
+                Button {
                     tab.pageSkip = max(0, tab.pageSkip - tab.pageLimit)
                     Task { await workspace.runQuery(for: tab) }
                 } label: {
@@ -375,6 +397,7 @@ public struct CollectionTabView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(tab.pageSkip == 0 || tab.isLoading)
+                .help("Previous page")
 
                 Text("Skip \(tab.pageSkip)")
                     .font(.system(size: 11, design: .monospaced))
@@ -391,6 +414,21 @@ public struct CollectionTabView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(isNextDisabled || tab.isLoading)
+                .help("Next page")
+
+                Button {
+                    if let target = lastPageSkip {
+                        tab.pageSkip = target
+                        Task { await workspace.runQuery(for: tab) }
+                    }
+                } label: {
+                    Image(systemName: "chevron.right.to.line")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(isLastDisabled || tab.isLoading)
+                .help(lastPageSkip == nil ? "Last page unavailable for this query" : "Last page")
             }
         }
         .padding(.horizontal, 14)
